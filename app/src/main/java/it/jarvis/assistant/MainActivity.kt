@@ -136,7 +136,7 @@ fun JarvisApp() {
 
 @Composable
 private fun StatusChip(title: String, status: String) {
-    Surface(color = Panel, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+    Surface(color = Panel, shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.padding(10.dp)) {
             Text(title, color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
             Text(status, color = Muted, fontSize = 10.sp)
