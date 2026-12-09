@@ -52,7 +52,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             JarvisApp(
                 initialMessages = savedMessages,
-                onSpeak = { speak(it) }
+                onSpeak = { speak(it) },
+                onMessagesChanged = { saveMessages(it) }
             )
         }
     }
@@ -94,13 +95,16 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun JarvisApp(initialMessages: List<String>, onSpeak: (String) -> Unit) {
+fun JarvisApp(
+    initialMessages: List<String>,
+    onSpeak: (String) -> Unit,
+    onMessagesChanged: (List<String>) -> Unit
+) {
     var input by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(initialMessages) }
 
     LaunchedEffect(messages) {
-        // The Activity persists the conversation in private app storage.
-        // Saving is triggered through the callback supplied below.
+        onMessagesChanged(messages)
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
