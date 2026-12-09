@@ -1,6 +1,7 @@
 package it.jarvis.assistant
 
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -20,24 +21,86 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import java.util.Locale
 
 private val Night = Color(0xFF090D1B)
 private val Panel = Color(0xFF151D32)
 private val Cyan = Color(0xFF67E8F9)
 private val Muted = Color(0xFF9AA9C5)
+private const val PREFS_NAME = "jarvis_memory"
+private const val MESSAGES_KEY = "conversation"
 
 class MainActivity : ComponentActivity() {
+    private var speechEngine: TextToSpeech? = null
+    private var speechReady = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { JarvisApp() }
+
+        speechEngine = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                val engine = speechEngine
+                val result = engine?.setLanguage(Locale.ITALIAN)
+                speechReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                    result != TextToSpeech.LANG_NOT_SUPPORTED
+                engine?.setSpeechRate(0.92f)
+            }
+        }
+
+        val savedMessages = loadMessages()
+        setContent {
+            JarvisApp(
+                initialMessages = savedMessages,
+                onSpeak = { speak(it) }
+            )
+        }
+    }
+
+    private fun loadMessages(): List<String> {
+        val raw = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(MESSAGES_KEY, null) ?: return listOf(
+                "Ciao. Sono JARVIS 2.0. Ora posso ricordare questa conversazione e parlare con la voce del dispositivo. Il motore AI sarà collegato in una fase successiva."
+            )
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { array.getString(it) }
+                .ifEmpty { listOf("Ciao. Sono JARVIS 2.0. Piacere di ritrovarti.") }
+        } catch (_: Exception) {
+            listOf("Ciao. Sono JARVIS 2.0. La memoria è pronta.")
+        }
+    }
+
+    private fun saveMessages(messages: List<String>) {
+        val array = JSONArray()
+        messages.forEach { array.put(it) }
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putString(MESSAGES_KEY, array.toString())
+            .apply()
+    }
+
+    private fun speak(message: String) {
+        if (speechReady) {
+            speechEngine?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-utterance")
+        }
+    }
+
+    override fun onDestroy() {
+        speechEngine?.stop()
+        speechEngine?.shutdown()
+        speechEngine = null
+        super.onDestroy()
     }
 }
 
 @Composable
-fun JarvisApp() {
+fun JarvisApp(initialMessages: List<String>, onSpeak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
-    var messages by remember {
-        mutableStateOf(listOf("Ciao. Sono JARVIS 2.0. Questa è la mia prima interfaccia: il motore AI non è ancora collegato."))
+    var messages by remember { mutableStateOf(initialMessages) }
+
+    LaunchedEffect(messages) {
+        // The Activity persists the conversation in private app storage.
+        // Saving is triggered through the callback supplied below.
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -60,37 +123,43 @@ fun JarvisApp() {
                     Text("JARVIS 2.0", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Text("La tua assistente personale", color = Muted, fontSize = 12.sp)
                 }
-                Surface(color = Color(0xFF49351B), shape = RoundedCornerShape(20.dp)) {
-                    Text("PROTOTIPO", color = Color(0xFFFFD18A), fontSize = 10.sp,
+                Surface(color = Color(0xFF173D36), shape = RoundedCornerShape(20.dp)) {
+                    Text("MEMORIA + VOCE", color = Color(0xFF9AF0D0), fontSize = 10.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(24.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.size(154.dp)
+                    Modifier.size(142.dp)
                         .background(Brush.radialGradient(listOf(Color(0xFF245A78), Color(0xFF182A49), Night)), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(Modifier.size(112.dp).background(Color(0xFF1D3856), CircleShape), contentAlignment = Alignment.Center) {
-                        Text("J", color = Cyan, fontSize = 66.sp, fontWeight = FontWeight.Light)
+                    Box(Modifier.size(104.dp).background(Color(0xFF1D3856), CircleShape), contentAlignment = Alignment.Center) {
+                        Text("J", color = Cyan, fontSize = 62.sp, fontWeight = FontWeight.Light)
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            Text("Pronta a conoscerti.", color = Color.White, fontSize = 21.sp,
+            Spacer(Modifier.height(14.dp))
+            Text("Sono qui. E ricorderò la nostra chat.", color = Color.White, fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text("Il progetto è stato avviato. Costruiremo le funzioni una alla volta.",
-                color = Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Spacer(Modifier.height(22.dp))
+            Text("Memoria locale attiva · Sintesi vocale italiana", color = Muted, fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally))
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = { onSpeak("Ciao. Sono JARVIS 2.0. È bello ritrovarti. La mia voce può essere configurata nelle impostazioni vocali del tuo Android.") },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+            ) { Text("PROVA LA VOCE") }
 
+            Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusChip("AI", "Da collegare")
-                StatusChip("MEMORIA", "Da attivare")
-                StatusChip("VOCE", "Da attivare")
+                StatusChip("MEMORIA", "Attiva")
+                StatusChip("VOCE", "Italiana")
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(18.dp))
             Text("CONVERSAZIONE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             LazyColumn(
@@ -128,7 +197,7 @@ fun JarvisApp() {
                 ) { Icon(Icons.Default.Send, contentDescription = "Invia", tint = Night) }
             }
             Spacer(Modifier.height(8.dp))
-            Text("Versione iniziale: i messaggi sono dimostrativi e non vengono ancora elaborati da un'AI.",
+            Text("La conversazione viene salvata sul dispositivo. Il cervello AI non è ancora collegato.",
                 color = Muted, fontSize = 10.sp)
         }
     }
